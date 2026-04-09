@@ -1,0 +1,112 @@
+//@version=5
+indicator("Gelişmiş FVG (Fair Value Gap) Pro", overlay=true, max_boxes_count=500, max_lines_count=500)
+
+grp_colors = "Renk ve Görünüm Ayarları"
+bullishColor = input.color(color.new(#089981, 80), title="Yükseliş (Bullish) FVG Rengi", group=grp_colors)
+bearishColor = input.color(color.new(#F23645, 80), title="Düşüş (Bearish) FVG Rengi", group=grp_colors)
+mitigatedColor = input.color(color.new(color.gray, 90), title="Doldurulmuş (Mitigated) Rengi", group=grp_colors)
+showMitigated = input.bool(true, title="Doldurulmuş FVG'leri Ekranda Bırak", group=grp_colors)
+showCE = input.bool(true, title="Orta Çizgiyi (CE - %50) Göster", group=grp_colors)
+
+grp_filters = "Gelişmiş Filtreler"
+useVolume = input.bool(false, title="Hacim Filtresi Kullan (Sahte Kırılımları Eler)", group=grp_filters)
+volLength = input.int(20, title="Hacim Ortalaması Periyodu", group=grp_filters)
+volThreshold = input.float(1.5, title="Hacim Çarpanı (Örn: 1.5 katı)", step=0.1, group=grp_filters)
+
+avgVolume = ta.sma(volume, volLength)
+isHighVolume = useVolume ? (volume[1] > avgVolume[1] * volThreshold) : true
+
+bullishFVG = low > high[2] and close[1] > open[1] and isHighVolume
+bearishFVG = high < low[2] and close[1] < open[1] and isHighVolume
+
+var box[] bullBoxes = array.new_box()
+var box[] bearBoxes = array.new_box()
+var line[] bullLines = array.new_line()
+var line[] bearLines = array.new_line()
+
+if bullishFVG
+    top = low
+    bot = high[2]
+    mid = (top + bot) / 2 
+    
+    b = box.new(left=bar_index[2], top=top, right=bar_index, bottom=bot, bgcolor=bullishColor, border_color=color.new(#089981, 50))
+    array.push(bullBoxes, b)
+    
+    if showCE
+        l = line.new(x1=bar_index[2], y1=mid, x2=bar_index, y2=mid, color=color.new(#089981, 50), style=line.style_dashed)
+        array.push(bullLines, l)
+
+if bearishFVG
+    top = low[2]
+    bot = high
+    mid = (top + bot) / 2 
+    
+    b = box.new(left=bar_index[2], top=top, right=bar_index, bottom=bot, bgcolor=bearishColor, border_color=color.new(#F23645, 50))
+    array.push(bearBoxes, b)
+    
+    if showCE
+        l = line.new(x1=bar_index[2], y1=mid, x2=bar_index, y2=mid, color=color.new(#F23645, 50), style=line.style_dashed)
+        array.push(bearLines, l)
+
+if array.size(bullBoxes) > 0
+    for i = array.size(bullBoxes) - 1 to 0
+        b = array.get(bullBoxes, i)
+        topVal = box.get_top(b)
+        
+        line l = na
+        if showCE and array.size(bullLines) > i
+            l := array.get(bullLines, i)
+        
+        if low <= topVal 
+            if showMitigated
+                box.set_right(b, bar_index)
+                box.set_bgcolor(b, mitigatedColor)
+                box.set_border_color(b, color.new(color.gray, 80))
+                if not na(l)
+                    line.set_x2(l, bar_index)
+                    line.set_color(l, color.new(color.gray, 80))
+            else
+                box.delete(b)
+                if not na(l)
+                    line.delete(l)
+                    
+            array.remove(bullBoxes, i)
+            if not na(l)
+                array.remove(bullLines, i)
+        else
+            box.set_right(b, bar_index)
+            if not na(l)
+                line.set_x2(l, bar_index)
+
+if array.size(bearBoxes) > 0
+    for i = array.size(bearBoxes) - 1 to 0
+        b = array.get(bearBoxes, i)
+        botVal = box.get_bottom(b)
+        
+        line l = na
+        if showCE and array.size(bearLines) > i
+            l := array.get(bearLines, i)
+            
+        if high >= botVal 
+            if showMitigated
+                box.set_right(b, bar_index)
+                box.set_bgcolor(b, mitigatedColor)
+                box.set_border_color(b, color.new(color.gray, 80))
+                if not na(l)
+                    line.set_x2(l, bar_index)
+                    line.set_color(l, color.new(color.gray, 80))
+            else
+                box.delete(b)
+                if not na(l)
+                    line.delete(l)
+                    
+            array.remove(bearBoxes, i)
+            if not na(l)
+                array.remove(bearLines, i)
+        else
+            box.set_right(b, bar_index)
+            if not na(l)
+                line.set_x2(l, bar_index)
+
+alertcondition(bullishFVG, title="Yeni Bullish FVG Oluştu", message="Grafikte yeni bir yükseliş (Bullish) FVG tespit edildi!")
+alertcondition(bearishFVG, title="Yeni Bearish FVG Oluştu", message="Grafikte yeni bir düşüş (Bearish) FVG tespit edildi!")
